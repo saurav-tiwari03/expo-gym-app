@@ -44,7 +44,7 @@ export default function ProgressPhotosScreen() {
         <>
           <Heading>All {pose.toLowerCase()} photos</Heading>
           <List>
-            {photos.toReversed().map((photo) => (
+            {[...photos].reverse().map((photo) => (
               <EntryRow
                 key={photo.name}
                 left={<Image source={photo.uri} style={styles.thumb} accessible={false} />}
