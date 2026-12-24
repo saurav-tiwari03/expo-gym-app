@@ -1,9 +1,12 @@
 import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
-import { getCloudConfig, removeCloudConfig, saveCloudConfig } from '@/lib/cloud-config';
-import type { CloudConfig } from '@/lib/cloud-config.types';
+import { getToken, removeToken, saveToken } from '@/lib/login-token';
 import { createBackup, createObject, isBackup, onDataSaved, restoreBackup } from '@/lib/storage';
+
+/** The backup server's address. Without one, the app has no accounts and works as before. */
+const SERVER_URL = process.env.EXPO_PUBLIC_SERVER_URL ?? '';
+export const hasServer = SERVER_URL !== '';
 
 const TIMEOUT_MS = 30_000;
 /** Waits for you to finish logging, and doesn't send more often than this. */
@@ -14,8 +17,12 @@ const BETWEEN_MS = 10 * 60_000;
 export const cloud = createObject(
   'cloud.v1',
   {
+    /** Null when signed out. */
+    email: null as string | null,
+    /** Whether the sign-up page was shown, so it only opens by itself once. */
+    asked: false,
     /**
-     * Starts after the first backup or restore you make yourself. Otherwise a new phone would
+     * Starts once you've chosen between this phone's data and a copy. Otherwise a new phone would
      * send its empty data before you could restore.
      */
     automatic: false,
@@ -27,33 +34,39 @@ export const cloud = createObject(
 );
 
 export type CloudCopy = { day: string; savedAt: string; size: number };
-export type CloudProblem = 'address' | 'key' | 'offline' | 'failed';
 
-export class CloudError extends Error {
-  constructor(readonly problem: CloudProblem) {
+const PROBLEMS = {
+  email: 'That email doesn’t look right.',
+  code: 'That code is wrong or too old. Check it, or send a new one.',
+  wait: 'Wait 30 seconds before asking for another code.',
+  limit: 'Too many codes for now. Try again in an hour.',
+  'not-sent': 'Couldn’t send the email. Check the address and try again.',
+  'signed-out': 'You’ve been signed out. Sign in again to keep backing up.',
+  offline: 'Couldn’t connect. Check your internet and try again.',
+  failed: 'Something went wrong. Try again in a minute.',
+};
+type Problem = keyof typeof PROBLEMS;
+
+class CloudError extends Error {
+  constructor(readonly problem: Problem) {
     super(problem);
   }
 }
 
-/** Only home networks may go without https, for trying the server on a laptop. */
-const LOCAL = /^http:\/\/(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+/** What to tell the user after one of these functions fails. */
+export const describeProblem = (error: unknown) =>
+  PROBLEMS[error instanceof CloudError ? error.problem : 'failed'];
 
-function cleanAddress(text: string) {
-  const address = text.trim().replace(/\/+$/, '');
-  const url = /^https?:\/\//i.test(address) ? address : `https://${address}`;
-  const isValid = /^https:\/\/[^\s/]+\.[^\s/]+$/i.test(url) || LOCAL.test(url);
-  if (!isValid) throw new CloudError('address');
-  return url;
-}
+type Options = { method?: 'GET' | 'POST' | 'PUT'; body?: string; token?: string };
 
-async function request<T>({ url, key }: CloudConfig, path: string, body?: string): Promise<T> {
+async function request<T>(path: string, { method = 'GET', body, token }: Options): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
-    const response = await fetch(`${url}/api/backups${path}`, {
-      method: body === undefined ? 'GET' : 'PUT',
+    const response = await fetch(`${SERVER_URL}/api/${path}`, {
+      method,
       headers: {
-        authorization: `Bearer ${key}`,
+        ...(token !== undefined && { authorization: `Bearer ${token}` }),
         ...(body !== undefined && { 'content-type': 'application/json' }),
       },
       body,
@@ -61,40 +74,56 @@ async function request<T>({ url, key }: CloudConfig, path: string, body?: string
     }).catch(() => {
       throw new CloudError('offline');
     });
-    if (response.status === 401) throw new CloudError('key');
-    if (!response.ok) throw new CloudError('failed');
-    return await response.json().catch(() => {
-      throw new CloudError('failed');
-    });
+    const answer = await response.json().catch(() => null);
+    if (response.ok && answer !== null) return answer as T;
+    const code = (answer as { error?: string } | null)?.error ?? '';
+    throw new CloudError(code in PROBLEMS ? (code as Problem) : 'failed');
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function getConfig() {
-  const config = await getCloudConfig();
-  if (!config) throw new CloudError('key');
-  return config;
+async function forgetAccount() {
+  cloud.update({ email: null, automatic: false, savedAt: null, sent: '' });
+  await removeToken();
 }
 
-const list = async (config: CloudConfig) =>
-  (await request<{ backups: CloudCopy[] }>(config, '')).backups;
-
-/** Saves the address and key once the server accepts them. */
-export async function connectCloud(address: string, key: string) {
-  const config = { url: cleanAddress(address), key: key.trim() };
-  const copies = await list(config);
-  await saveCloudConfig(config);
-  return copies;
+/** A request for your own data. */
+async function requestMine<T>(path: string, options: Options = {}) {
+  try {
+    const token = await getToken();
+    if (!token) throw new CloudError('signed-out');
+    return await request<T>(path, { ...options, token });
+  } catch (error) {
+    if (error instanceof CloudError && error.problem === 'signed-out') await forgetAccount();
+    throw error;
+  }
 }
 
-/** The copies on the server stay there. */
-export async function disconnectCloud() {
-  cloud.set({ automatic: false, savedAt: null, sent: '' });
-  await removeCloudConfig();
+export async function sendCode(email: string) {
+  await request('auth/code', { method: 'POST', body: JSON.stringify({ email }) });
 }
 
-export const listCloudCopies = async () => list(await getConfig());
+/** Signs in, or up if the email is new. */
+export async function signIn(email: string, code: string) {
+  const session = await request<{ token: string; email: string }>('auth/verify', {
+    method: 'POST',
+    body: JSON.stringify({ email, code }),
+  });
+  await saveToken(session.token);
+  cloud.update({ email: session.email, automatic: false, savedAt: null, sent: '' });
+}
+
+/** The copies in the account stay there. */
+export async function signOut() {
+  const token = await getToken().catch(() => null);
+  await forgetAccount();
+  // Offline, the phone still forgets the account.
+  if (token) await request('auth/sign-out', { method: 'POST', token }).catch(() => {});
+}
+
+export const listCloudCopies = async () =>
+  (await requestMine<{ backups: CloudCopy[] }>('backups')).backups;
 
 /** Short and quick to compare. It only has to notice changes, not keep anything safe. */
 function identify(text: string) {
@@ -104,14 +133,17 @@ function identify(text: string) {
 }
 
 export async function backUpToCloud() {
+  const { email } = cloud.get();
   const body = JSON.stringify(createBackup());
-  await request(await getConfig(), '', body);
-  cloud.set({ automatic: true, savedAt: Date.now(), sent: identify(body) });
+  await requestMine('backups', { method: 'PUT', body });
+  // Signing out while it was sending must not turn backups back on.
+  if (cloud.get().email !== email) return;
+  cloud.update({ automatic: true, savedAt: Date.now(), sent: identify(body) });
 }
 
 /** Replaces everything in the app with that day's copy. */
 export async function restoreFromCloud(day: string) {
-  const backup = await request<unknown>(await getConfig(), `/${day}`);
+  const backup = await requestMine<unknown>(`backups/${day}`);
   if (!isBackup(backup)) throw new CloudError('failed');
   restoreBackup(backup);
   cloud.update({ automatic: true });
@@ -134,9 +166,16 @@ async function backUpIfChanged() {
   }
 }
 
+/** Backs up this phone's data from now on, starting right away. */
+export function startBackingUp() {
+  cloud.update({ automatic: true });
+  void backUpIfChanged();
+}
+
 /** Backs up by itself when you open or leave the app, and a while after you log something. */
 export function useCloudBackup() {
   useEffect(() => {
+    if (!hasServer) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const removeListener = onDataSaved(() => {
       if (timer || !cloud.get().automatic) return;

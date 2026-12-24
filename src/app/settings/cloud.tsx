@@ -1,206 +1,111 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Keyboard } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Field, Heading, LinkRow, List, Row, Screen } from '@/components/ui';
+import { Button, Card, Heading, LinkRow, List, Screen } from '@/components/ui';
 import {
   backUpToCloud,
   cloud,
-  CloudError,
-  connectCloud,
-  disconnectCloud,
+  describeProblem,
   listCloudCopies,
   restoreFromCloud,
+  signOut,
   type CloudCopy,
-  type CloudProblem,
 } from '@/lib/cloud-backup';
-import { getCloudConfig } from '@/lib/cloud-config';
 import { confirm } from '@/lib/confirm';
 import { formatRecentDay, formatTime, useNow } from '@/lib/dates';
 import { restart } from '@/lib/restart';
 
-const PROBLEMS: Record<CloudProblem, string> = {
-  address: 'That address doesn’t look right. It should look like https://your-server.vercel.app',
-  key: 'The server didn’t accept that key.',
-  offline: 'Couldn’t reach the server. Check the address and your internet.',
-  failed: 'The server had a problem. Try again in a minute.',
-};
-
-const describe = (error: unknown) =>
-  PROBLEMS[error instanceof CloudError ? error.problem : 'failed'];
-
-export default function CloudScreen() {
-  /** Undefined until the keychain has been read. */
-  const [connected, setConnected] = useState<boolean>();
+export default function AccountScreen() {
+  const now = useNow();
+  const { email, automatic, savedAt } = cloud.useValue();
   const [copies, setCopies] = useState<CloudCopy[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    getCloudConfig().then(
-      (config) => {
-        setConnected(config !== null);
-        if (config) {
-          listCloudCopies().then(setCopies, (error) => setMessage(describe(error)));
-        }
-      },
-      () => setConnected(false)
-    );
-  }, []);
+    if (email === null) return;
+    listCloudCopies().then(setCopies, (error) => setMessage(describeProblem(error)));
+  }, [email, savedAt]);
 
   async function run(task: () => Promise<void>) {
-    Keyboard.dismiss();
     setMessage('');
     setBusy(true);
     try {
       await task();
     } catch (error) {
-      setMessage(describe(error));
+      setMessage(describeProblem(error));
     }
     setBusy(false);
   }
 
-  if (connected === undefined) return <Screen />;
-  return (
-    <Screen>
-      {connected ? (
-        <Connected
-          copies={copies}
-          busy={busy}
-          onBackUp={() =>
-            run(async () => {
-              await backUpToCloud();
-              setMessage('Backed up.');
-              setCopies(await listCloudCopies());
-            })
-          }
-          onRestore={(day) =>
-            run(async () => {
-              await restoreFromCloud(day);
-              await restart();
-            })
-          }
-          onDisconnect={() =>
-            run(async () => {
-              await disconnectCloud();
-              setConnected(false);
-              setCopies([]);
-            })
-          }
-        />
-      ) : (
-        <Connect
-          busy={busy}
-          onConnect={(address, key) =>
-            run(async () => {
-              setCopies(await connectCloud(address, key));
-              setConnected(true);
-            })
-          }
-        />
-      )}
-      {message !== '' && <ThemedText accessibilityLiveRegion="polite">{message}</ThemedText>}
-      <ThemedText type="small" themeColor="muted">
-        Progress photos and your Gemini key aren’t included.
-      </ThemedText>
-    </Screen>
-  );
-}
-
-function Connect({
-  busy,
-  onConnect,
-}: {
-  busy: boolean;
-  onConnect: (address: string, key: string) => void;
-}) {
-  const [address, setAddress] = useState('');
-  const [key, setKey] = useState('');
-  return (
-    <Card>
-      <Heading>Connect your server</Heading>
-      <ThemedText type="small" themeColor="muted">
-        Saves a copy of your data on your own backup server, so you can get it back on a new phone.
-      </ThemedText>
-      <Row>
-        <Field
-          label="Server address"
-          value={address}
-          onChangeText={setAddress}
-          placeholder="https://your-server.vercel.app"
-          keyboardType="url"
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-      </Row>
-      <Row>
-        <Field
-          label="Backup key"
-          value={key}
-          onChangeText={setKey}
-          placeholder="The BACKUP_KEY you made"
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="off"
-        />
-      </Row>
-      <Button
-        label={busy ? 'Connecting…' : 'Connect'}
-        disabled={busy || address.trim() === '' || key.trim() === ''}
-        onPress={() => onConnect(address, key)}
-      />
-    </Card>
-  );
-}
-
-function Connected({
-  copies,
-  busy,
-  onBackUp,
-  onRestore,
-  onDisconnect,
-}: {
-  copies: CloudCopy[];
-  busy: boolean;
-  onBackUp: () => void;
-  onRestore: (day: string) => void;
-  onDisconnect: () => void;
-}) {
-  const now = useNow();
-  const { automatic, savedAt } = cloud.useValue();
   const formatWhen = (time: Date | number) => `${formatRecentDay(time, now)}, ${formatTime(time)}`;
+  const status = message !== '' && (
+    <ThemedText accessibilityLiveRegion="polite">{message}</ThemedText>
+  );
+
+  if (email === null) {
+    return (
+      <Screen>
+        <Card>
+          <Heading>Back up to your account</Heading>
+          <ThemedText type="small" themeColor="muted">
+            Sign up with your email to keep a copy of your data, so you can get it back on a new
+            phone.
+          </ThemedText>
+          <Button
+            label="Continue with email"
+            onPress={() => {
+              setMessage('');
+              router.push({ pathname: '/sign-in', params: { from: 'settings' } });
+            }}
+          />
+        </Card>
+        {status}
+      </Screen>
+    );
+  }
 
   function getStatus() {
-    if (savedAt !== null) return `Last backup: ${formatWhen(savedAt)}. New changes go by themselves.`;
+    if (savedAt !== null) {
+      return `Last backup: ${formatWhen(savedAt)}. New changes go by themselves.`;
+    }
     if (automatic) return 'New changes are backed up by themselves.';
-    return copies.length > 0
-      ? 'Connected. New phone? Restore a copy below first. Otherwise, tap Back up now.'
-      : 'Connected. Tap Back up now to make the first copy and turn on automatic backups.';
+    return 'Backups are off. Restore a copy below, or tap Back up now to use this phone’s data.';
   }
 
   return (
-    <>
+    <Screen>
       <Card>
-        <Heading>{automatic ? 'Cloud backup is on' : 'Cloud backup'}</Heading>
+        <Heading>{email}</Heading>
         <ThemedText type="small" themeColor="muted">
           {getStatus()}
         </ThemedText>
-        <Button label={busy ? 'Working…' : 'Back up now'} disabled={busy} onPress={onBackUp} />
+        <Button
+          label={busy ? 'Working…' : 'Back up now'}
+          disabled={busy}
+          onPress={() =>
+            run(async () => {
+              await backUpToCloud();
+              setMessage('Backed up.');
+            })
+          }
+        />
         <Button
           secondary
-          label="Disconnect"
+          label="Sign out"
           disabled={busy}
           onPress={() =>
             confirm({
-              title: 'Disconnect the server?',
-              message: 'Backups stop. The copies already on the server stay there.',
-              action: 'Disconnect',
-              onConfirm: onDisconnect,
+              title: 'Sign out?',
+              message: 'Backups stop. Your data stays on this phone and in your account.',
+              action: 'Sign out',
+              onConfirm: () => run(signOut),
             })
           }
         />
       </Card>
+      {status}
       {copies.length > 0 && (
         <>
           <Heading>Restore a copy</Heading>
@@ -218,7 +123,11 @@ function Connected({
                       title: 'Restore this copy?',
                       message: `Everything in the app is replaced with the copy from ${when}.`,
                       action: 'Restore',
-                      onConfirm: () => onRestore(copy.day),
+                      onConfirm: () =>
+                        run(async () => {
+                          await restoreFromCloud(copy.day);
+                          await restart();
+                        }),
                     })
                   }
                 />
@@ -227,6 +136,9 @@ function Connected({
           </List>
         </>
       )}
-    </>
+      <ThemedText type="small" themeColor="muted">
+        Progress photos and your Gemini key aren’t included.
+      </ThemedText>
+    </Screen>
   );
 }

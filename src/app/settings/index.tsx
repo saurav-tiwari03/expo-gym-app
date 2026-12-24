@@ -1,10 +1,23 @@
 import { router } from 'expo-router';
 
 import { LinkRow, List, Screen } from '@/components/ui';
+import { cloud, hasServer } from '@/lib/cloud-backup';
 
 export default function SettingsScreen() {
+  const { email } = cloud.useValue();
   return (
     <Screen>
+      {hasServer && (
+        <List>
+          <LinkRow
+            icon="person"
+            iconColor="accent"
+            title="Account & backup"
+            detail={email ?? 'Sign up with your email'}
+            onPress={() => router.push('/settings/cloud')}
+          />
+        </List>
+      )}
       <List>
         <LinkRow
           icon="person"

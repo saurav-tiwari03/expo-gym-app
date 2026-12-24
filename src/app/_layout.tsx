@@ -40,6 +40,7 @@ export default function RootLayout() {
       <AnimatedSplashOverlay />
       <Stack screenOptions={stackOptions}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="sign-in" options={{ title: '' }} />
         <Stack.Screen name="setup/index" options={{ title: '' }} />
         <Stack.Screen
           name="setup/[step]"
@@ -72,7 +73,7 @@ export default function RootLayout() {
         <Stack.Screen name="settings/reminders" options={{ title: 'Reminders' }} />
         <Stack.Screen name="settings/appearance" options={{ title: 'Appearance' }} />
         <Stack.Screen name="settings/data" options={{ title: 'Data & backup' }} />
-        <Stack.Screen name="settings/cloud" options={{ title: 'Cloud backup' }} />
+        <Stack.Screen name="settings/cloud" options={{ title: 'Account & backup' }} />
         <Stack.Screen name="settings/gemini" options={{ title: 'Food photos' }} />
         <Stack.Screen name="settings/health" options={{ title: 'Health integration' }} />
       </Stack>
