@@ -1,30 +1,59 @@
-/**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
- */
-
 import '@/global.css';
 
 import { Platform } from 'react-native';
 
-export const Colors = {
-  light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
-  },
-  dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
-  },
-} as const;
+import { settings, type AccentName } from '@/lib/settings';
 
-export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
+export const ACCENTS: Record<AccentName, { label: string; dark: string; light: string }> = {
+  lime: { label: 'Lime', dark: '#D9EFA0', light: '#4F7A12' },
+  bright: { label: 'Bright lime', dark: '#C4F25B', light: '#3F7D0A' },
+  blue: { label: 'Blue', dark: '#A9CDF5', light: '#1F5FA8' },
+  orange: { label: 'Orange', dark: '#FFBE7D', light: '#A84B08' },
+  pink: { label: 'Pink', dark: '#F5B0DA', light: '#A12E74' },
+};
+
+const { darkMode, accent } = settings.get();
+// A restored backup could name an accent that doesn't exist.
+const accentColor = (ACCENTS[accent] ?? ACCENTS.lime)[darkMode ? 'dark' : 'light'];
+
+/** Read once when the app starts. Changing the appearance reloads the app. */
+export const Colors = {
+  accent: accentColor,
+  /** Badge and highlight background: the accent at low strength. */
+  accentSoft: `${accentColor}26`,
+  ...(darkMode
+    ? {
+        background: '#101010',
+        surface: '#1A1A1A',
+        text: '#F5F5F5',
+        muted: '#888888',
+        /** Icon tiles, progress tracks and unselected chips. */
+        raised: '#2A2A2A',
+        border: '#262626',
+        onAccent: '#101010',
+        protein: '#A9CDF5',
+        carbs: '#F2DC6B',
+        fat: '#E08FD0',
+        fibre: '#8FD98A',
+        trophy: '#FFC93C',
+      }
+    : {
+        background: '#F5F5F5',
+        surface: '#FFFFFF',
+        text: '#101010',
+        muted: '#6B6B6B',
+        raised: '#E8E8E8',
+        border: '#E2E2E2',
+        onAccent: '#FFFFFF',
+        protein: '#3E82C9',
+        carbs: '#C29A0B',
+        fat: '#B8489F',
+        fibre: '#2F8A3C',
+        trophy: '#E0A100',
+      }),
+};
+
+export type ThemeColor = keyof typeof Colors;
 
 export const Fonts = Platform.select({
   ios: {
