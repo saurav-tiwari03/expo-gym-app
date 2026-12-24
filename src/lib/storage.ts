@@ -7,8 +7,25 @@ const PREFIX = 'gym-tracker.';
 type Store = { key: string; reset: () => void };
 const stores: Store[] = [];
 
+const saveListeners = new Set<() => void>();
+
+/** Runs `listener` whenever something that belongs in a backup is saved. */
+export function onDataSaved(listener: () => void) {
+  saveListeners.add(listener);
+  return () => {
+    saveListeners.delete(listener);
+  };
+}
+
+type Options = { /** False for things about this phone only. */ inBackup?: boolean };
+
 /** One value saved on this device. `parse` returns undefined when saved data can't be used. */
-function createStore<T>(name: string, initial: T, parse: (saved: unknown) => T | undefined) {
+function createStore<T>(
+  name: string,
+  initial: T,
+  parse: (saved: unknown) => T | undefined,
+  { inBackup = true }: Options = {}
+) {
   const key = PREFIX + name;
   const listeners = new Set<() => void>();
   let cache: { value: T } | null = null;
@@ -40,6 +57,7 @@ function createStore<T>(name: string, initial: T, parse: (saved: unknown) => T |
     localStorage.setItem(key, JSON.stringify(value));
     cache = { value };
     notify();
+    if (inBackup) saveListeners.forEach((listener) => listener());
   }
 
   function subscribe(listener: () => void) {
@@ -49,22 +67,28 @@ function createStore<T>(name: string, initial: T, parse: (saved: unknown) => T |
     };
   }
 
-  stores.push({
-    key,
-    reset() {
-      cache = null;
-      notify();
-    },
-  });
+  if (inBackup) {
+    stores.push({
+      key,
+      reset() {
+        cache = null;
+        notify();
+      },
+    });
+  }
   return { get, set, useValue: () => useSyncExternalStore(subscribe, get, () => initial) };
 }
 
 /** A settings-like object. Fields missing from saved data get their initial value. */
-export function createObject<T extends object>(name: string, initial: T) {
-  const store = createStore<T>(name, initial, (saved) =>
-    saved && typeof saved === 'object' && !Array.isArray(saved)
-      ? { ...initial, ...saved }
-      : undefined
+export function createObject<T extends object>(name: string, initial: T, options?: Options) {
+  const store = createStore<T>(
+    name,
+    initial,
+    (saved) =>
+      saved && typeof saved === 'object' && !Array.isArray(saved)
+        ? { ...initial, ...saved }
+        : undefined,
+    options
   );
   return { ...store, update: (changes: Partial<T>) => store.set({ ...store.get(), ...changes }) };
 }

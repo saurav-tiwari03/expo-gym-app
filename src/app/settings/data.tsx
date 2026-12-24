@@ -1,21 +1,16 @@
-import { reloadAppAsync } from 'expo';
+import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { ThemedText } from '@/components/themed-text';
-import { Button, Card, Heading, Screen } from '@/components/ui';
+import { Button, Card, Heading, LinkRow, List, Screen } from '@/components/ui';
 import { APP_NAME } from '@/lib/app-name';
 import { pickBackup, shareBackup } from '@/lib/backup-file';
+import { disconnectCloud } from '@/lib/cloud-backup';
 import { confirm } from '@/lib/confirm';
 import { removeGeminiKey } from '@/lib/gemini-key';
 import { deleteAllProgressPhotos } from '@/lib/progress-photos';
-import { syncReminders } from '@/lib/reminders';
+import { restart } from '@/lib/restart';
 import { clearAllData, createBackup, isBackup, restoreBackup } from '@/lib/storage';
-
-/** Reminders and colors come from settings, so both need refreshing after a replace. */
-async function restart() {
-  await syncReminders().catch(() => {});
-  await reloadAppAsync('Data replaced');
-}
 
 export default function DataScreen() {
   const [message, setMessage] = useState('');
@@ -62,15 +57,23 @@ export default function DataScreen() {
       onConfirm: () => {
         clearAllData();
         deleteAllProgressPhotos();
-        void removeGeminiKey()
-          .catch(() => {})
-          .then(restart);
+        // Disconnected too, or the empty app would be sent as today's backup.
+        void Promise.allSettled([removeGeminiKey(), disconnectCloud()]).then(restart);
       },
     });
   }
 
   return (
     <Screen>
+      <List>
+        <LinkRow
+          icon="data"
+          iconColor="accent"
+          title="Cloud backup"
+          detail="Automatic, on your own server"
+          onPress={() => router.push('/settings/cloud')}
+        />
+      </List>
       <Card>
         <Heading>Export</Heading>
         <ThemedText type="small" themeColor="muted">
@@ -89,7 +92,7 @@ export default function DataScreen() {
       <Card>
         <Heading>Clear data</Heading>
         <ThemedText type="small" themeColor="muted">
-          Deletes everything and starts fresh.
+          Deletes everything on this phone and starts fresh. Copies on your server stay there.
         </ThemedText>
         <Button secondary label="Clear all data" onPress={clear} />
       </Card>

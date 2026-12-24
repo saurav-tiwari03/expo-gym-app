@@ -8,6 +8,7 @@ import { ConfirmCard } from '@/components/confirm-card';
 import { WeightSheet } from '@/components/weight-sheet';
 import { stackOptions } from '@/constants/navigation';
 import { Colors } from '@/constants/theme';
+import { useCloudBackup } from '@/lib/cloud-backup';
 import { useRestAlert } from '@/lib/rest-alert';
 import { settings } from '@/lib/settings';
 import { removeLeftoverPreset, renameSavedExercises } from '@/lib/update-saved-data';
@@ -32,6 +33,7 @@ export const unstable_settings = { anchor: '(tabs)' };
 
 export default function RootLayout() {
   useRestAlert();
+  useCloudBackup();
   return (
     <ThemeProvider value={theme}>
       <StatusBar style={darkMode ? 'light' : 'dark'} />
@@ -70,6 +72,7 @@ export default function RootLayout() {
         <Stack.Screen name="settings/reminders" options={{ title: 'Reminders' }} />
         <Stack.Screen name="settings/appearance" options={{ title: 'Appearance' }} />
         <Stack.Screen name="settings/data" options={{ title: 'Data & backup' }} />
+        <Stack.Screen name="settings/cloud" options={{ title: 'Cloud backup' }} />
         <Stack.Screen name="settings/gemini" options={{ title: 'Food photos' }} />
         <Stack.Screen name="settings/health" options={{ title: 'Health integration' }} />
       </Stack>
