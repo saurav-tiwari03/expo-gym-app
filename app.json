@@ -66,6 +66,18 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "c2036c51-95b5-43fc-9523-0ef86cfaa698"
+      }
+    },
+    "owner": "saurav-tiwari03",
+    "runtimeVersion": {
+      "policy": "sdkVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/c2036c51-95b5-43fc-9523-0ef86cfaa698"
     }
   }
 }
