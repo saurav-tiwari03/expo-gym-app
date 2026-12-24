@@ -44,6 +44,7 @@ export const ICONS = {
   drag: { ios: 'line.3.horizontal', android: 'drag_handle', web: 'drag_handle' },
   dumbbell: { ios: 'dumbbell.fill', android: 'fitness_center', web: 'fitness_center' },
   edit: { ios: 'pencil', android: 'edit', web: 'edit' },
+  email: { ios: 'envelope', android: 'mail', web: 'mail' },
   fibre: { ios: 'leaf', android: 'eco', web: 'eco' },
   flame: { ios: 'flame', android: 'local_fire_department', web: 'local_fire_department' },
   heart: { ios: 'heart', android: 'favorite', web: 'favorite' },

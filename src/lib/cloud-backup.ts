@@ -53,6 +53,9 @@ class CloudError extends Error {
   }
 }
 
+export const isWrongCode = (error: unknown) =>
+  error instanceof CloudError && error.problem === 'code';
+
 /** What to tell the user after one of these functions fails. */
 export const describeProblem = (error: unknown) =>
   PROBLEMS[error instanceof CloudError ? error.problem : 'failed'];

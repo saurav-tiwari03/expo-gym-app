@@ -36,6 +36,7 @@ export const Colors = {
         fat: '#E08FD0',
         fibre: '#8FD98A',
         trophy: '#FFC93C',
+        danger: '#FF7A7D',
       }
     : {
         background: '#F5F5F5',
@@ -50,6 +51,7 @@ export const Colors = {
         fat: '#B8489F',
         fibre: '#2F8A3C',
         trophy: '#E0A100',
+        danger: '#C4282E',
       }),
 };
 
